@@ -93,14 +93,17 @@ def build_db():
 
 
 QUERIES = {
-    '活动列表（当前实现：ORDER BY 含表达式）': (
-        "SELECT e.event_id, e.title, v.venue_name, "
-        "(NOW() > e.start_time) AS started, (e.end_time < NOW()) AS ended, "
-        "(SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.event_id AND r.status <> 'cancelled') AS cnt "
-        "FROM events e LEFT JOIN venues v ON e.venue_id = v.venue_id "
-        "ORDER BY (e.end_time < NOW()) ASC, e.start_time ASC, e.event_id ASC LIMIT 12",
+    '活动列表主查询（当前实现：v_event_overview 视图）': (
+        "SELECT v.event_id, v.title, v.description, v.organizer_id, v.venue_id, "
+        "v.start_time, v.end_time, v.capacity, v.status, "
+        "v.venue_name, v.venue_location, "
+        "v.started, v.ended, v.registered_count, v.remaining, "
+        "EXISTS(SELECT 1 FROM registrations r WHERE r.event_id = v.event_id "
+        "AND r.student_id = 1 AND r.status <> 'cancelled') AS is_registered "
+        "FROM v_event_overview v "
+        "ORDER BY v.ended ASC, v.start_time ASC, v.event_id ASC LIMIT 12",
         None),
-    '活动列表（仅按 start_time 排序，索引可用）': (
+    '活动列表（对照：直接查 events，仅按 start_time 排序）': (
         "SELECT e.event_id, e.title, v.venue_name, "
         "(SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.event_id AND r.status <> 'cancelled') AS cnt "
         "FROM events e LEFT JOIN venues v ON e.venue_id = v.venue_id "

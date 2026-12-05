@@ -288,6 +288,43 @@ def test_change_password_flow(client, make_user, auth):
         'email': user['email'], 'password': new_password}).status_code == 200
 
 
+def test_login_rejects_overlong_password(client, make_user):
+    """超过 bcrypt 72 字节上限的密码应返回 400，而不是 ValueError 变 500。"""
+    user, _ = make_user('student')
+    resp = client.post('/api/login', json={
+        'email': user['email'], 'password': 'A1' + 'a' * 71,
+    })
+    assert resp.status_code == 400
+    assert resp.get_json()['message'] == '邮箱或密码错误'
+
+
+def test_login_rejects_non_string_password(client, make_user):
+    user, _ = make_user('student')
+    resp = client.post('/api/login', json={
+        'email': user['email'], 'password': 12345678,
+    })
+    assert resp.status_code == 400
+    assert resp.get_json()['message'] == '邮箱或密码错误'
+
+
+def test_change_password_rejects_overlong_old_password(client, make_user, auth):
+    _, token = make_user('student')
+    resp = client.put('/api/change_password', headers=auth(token), json={
+        'old_password': 'A1' + 'a' * 71, 'new_password': 'NewPassw0rd9',
+    })
+    assert resp.status_code == 400
+    assert resp.get_json()['message'] == '旧密码不正确'
+
+
+def test_change_password_rejects_non_string_new_password(client, make_user, auth):
+    _, token = make_user('student')
+    resp = client.put('/api/change_password', headers=auth(token), json={
+        'old_password': 'Passw0rd123', 'new_password': 12345678,
+    })
+    assert resp.status_code == 400
+    assert resp.get_json()['message'] == '密码格式不正确'
+
+
 def test_event_registrations_include_cancelled(client, auth, event, registration):
     organizer_token = event['org_token']
     resp = client.put(f"/api/cancel_registration/{registration['registration_id']}",

@@ -403,6 +403,8 @@ def reset_rate_limit(key):
 
 def validate_password(password):
     """校验密码规则。返回 (ok, message)。"""
+    if not isinstance(password, str):
+        return False, "密码格式不正确"
     if len(password) < 8:
         return False, "密码长度不能少于 8 位"
     # bcrypt 只吃 72 字节，超了直接报错，先拦一下
@@ -415,6 +417,11 @@ def validate_password(password):
     if not any(c.isdigit() for c in password):
         return False, "密码必须包含至少一个数字"
     return True, None
+
+
+def _valid_bcrypt_password(password):
+    """bcrypt 只接受 str 且不超过 72 字节；非法输入先挡住，避免抛 ValueError。"""
+    return isinstance(password, str) and 0 < len(password.encode('utf-8')) <= 72
 
 
 def _normalize_datetime(value):
@@ -772,6 +779,10 @@ def login():
     # 按 IP + 邮箱限流，防止盯着一个账号试密码
     login_key = f'login:{_client_ip()}:{email}'
     rate_limit(login_key, LOGIN_RATE_LIMIT, "登录尝试过于频繁")
+
+    # bcrypt 只接受 str 且不超过 72 字节；非法输入按凭据错误处理，别冒泡成 500
+    if not _valid_bcrypt_password(password):
+        raise AppError("邮箱或密码错误")
 
     with db_cursor(action='登录查询') as cur:
         cur.execute("SELECT * FROM users WHERE email = %s", (email,))
@@ -1136,7 +1147,8 @@ def cancel_registration(registration_id):
             raise AppError("该报名已签到，不能取消")
         
         # 活动开始后学生本人不能取消（组织者/管理员不受限）
-        if reg['started'] and not is_admin(user):
+        is_organizer = user['user_id'] == reg['organizer_id']
+        if reg['started'] and not (is_admin(user) or is_organizer):
             raise AppError("活动已开始，不能取消报名")
 
         cur.execute(
@@ -1705,6 +1717,9 @@ def change_password():
 
     if not old_password or not new_password:
         raise AppError("旧密码和新密码不能为空")
+    # 旧密码同样先做 bcrypt 输入校验，超长/非字符串都按“旧密码不正确”处理
+    if not _valid_bcrypt_password(old_password):
+        raise AppError("旧密码不正确")
     password_ok, password_msg = validate_password(new_password)
     if not password_ok:
         raise AppError(password_msg)

@@ -120,6 +120,21 @@ def test_cannot_cancel_after_start(client, auth, active_scene):
     assert '已开始' in resp.get_json()['message']
 
 
+def test_organizer_can_cancel_after_start(client, auth, active_scene, db_fetch):
+    """活动开始后组织者仍可取消报名，注释与实现必须一致。"""
+    rid = active_scene['registration_id']
+    resp = client.put(f'/api/cancel_registration/{rid}',
+                      headers=auth(active_scene['org_token']))
+    assert resp.status_code == 200, resp.get_json()
+
+    rows = db_fetch(
+        "SELECT status, cancelled_by FROM registrations WHERE registration_id = %s",
+        (rid,),
+    )
+    assert rows[0]['status'] == 'cancelled'
+    assert rows[0]['cancelled_by'] == active_scene['organizer']['user_id']
+
+
 def test_cannot_remove_after_start(client, auth, active_scene):
     resp = client.delete(f"/api/remove_registration/{active_scene['registration_id']}",
                          headers=auth(active_scene['org_token']))
